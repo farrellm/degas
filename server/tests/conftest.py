@@ -718,6 +718,20 @@ KREA2_TURBO = {
     "drive_file_id": "k2t",
     "size": 36,
 }
+KROMA = {
+    "path": "models/krea2/Kroma/kroma-v0.3.1-turbo-opd.safetensors",
+    "family": "krea2",
+    "kind": "model",
+    "drive_file_id": "kroma",
+    "size": 26,
+}
+KROMA_BASE = {
+    "path": "configs/krea2/Krea-2-Turbo",
+    "family": "krea2",
+    "kind": "config",
+    "drive_file_id": "k2c",
+    "size": 9,
+}
 KREA2_GENERAL = {
     "path": "loras/krea2/krea2_general_edit_v2.safetensors",
     "family": "krea2",
@@ -786,6 +800,8 @@ def client(harness: Harness) -> Iterator[TestClient]:
                 MOSS_TURBO,
                 KREA2_RAW,
                 KREA2_TURBO,
+                KROMA,
+                KROMA_BASE,
                 KREA2_GENERAL,
                 KREA2_IDENTITY,
                 BLUEPIXEL,

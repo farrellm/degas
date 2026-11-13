@@ -12,6 +12,9 @@ person's, and the two paths it was trained with are added around the stock pipel
 
 Raw runs with CFG, which the form gives in the usual convention: Krea's `guidance_scale` is
 `cond + s * (cond - uncond)`, so it gets CFG - 1. Turbo runs without.
+
+A single-file checkpoint (Kroma) is only the transformer, in Krea's own key names: it's loaded
+with `from_single_file`, and the rest of the pipeline comes from the spec's `config` folder.
 """
 
 import contextlib
@@ -21,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from diffusers import Krea2Pipeline
+from diffusers import Krea2Pipeline, Krea2Transformer2DModel
 from PIL import Image
 from safetensors.torch import load_file
 from transformers import AutoProcessor
@@ -37,7 +40,7 @@ from degas_worker.families.krea2_edit import (
     placements,
     ref_boosts,
 )
-from degas_worker.families.lora import diffs_as_loras, fold_alphas
+from degas_worker.families.lora import diffs_as_loras, fold_alphas, peft_lora_names
 from degas_worker.families.offload import place as place_pipe
 from degas_worker.families.offload import reoffload
 from degas_worker.families.runtime import (
@@ -65,6 +68,8 @@ class Krea2Runner:
             raise ValueError(f"Krea 2 can't do {mode!r}")
         model = spec["model"]
         path = ctx.fetch_asset(model["path"], model.get("size"))
+        config = spec.get("config")
+        base = ctx.fetch_asset(config["path"], config.get("size")) if config else None
         loras: list[LoraFile] = fetch_loras(spec, ctx)
         edit_lora = spec.get("edit_lora")
         if edit_lora:
@@ -76,7 +81,7 @@ class Krea2Runner:
             images = [_open(ctx.blob(ref)) for ref in [inputs["source"], *inputs.get("refs", [])]]
         ctx.check_cancelled()
         ctx.progress(0, "load", 0, 1)
-        self._load(path)
+        self._load(path, base)
         sync_loras(self.pipe, self.adapters, loras, self._load_lora)
         ctx.progress(0, "load", 1, 1)
 
@@ -182,29 +187,46 @@ class Krea2Runner:
         packed = pipe._pack_latents(latents, 1, channels, h, w)
         return packed.to(pipe.transformer.dtype)
 
-    def _load(self, path: Path) -> None:
+    def _load(self, path: Path, base: Path | None) -> None:
         if self.pipe is not None and self.model_path == path:
             return
         self.unload()
-        pipe = Krea2Pipeline.from_pretrained(
-            str(path), torch_dtype=torch.bfloat16, local_files_only=True
-        )
+        if base is None:
+            pipe = Krea2Pipeline.from_pretrained(
+                str(path), torch_dtype=torch.bfloat16, local_files_only=True
+            )
+        else:
+            transformer = Krea2Transformer2DModel.from_single_file(
+                str(path),
+                config=str(base),
+                subfolder="transformer",
+                torch_dtype=torch.bfloat16,
+                local_files_only=True,
+            )
+            pipe = Krea2Pipeline.from_pretrained(
+                str(base),
+                transformer=transformer,
+                torch_dtype=torch.bfloat16,
+                local_files_only=True,
+            )
         # About 36 GB: an 80 GB A100 or an H100 keeps it resident, a 40 GB A100 offloads.
         place_pipe(pipe)
         pipe.set_progress_bar_config(disable=True)
         self.pipe = pipe
         # The repos ship only a tokenizer; `processor/` adds Qwen3-VL's image processor.
-        self.processor = AutoProcessor.from_pretrained(path / "processor", local_files_only=True)
+        folder = base or path
+        self.processor = AutoProcessor.from_pretrained(folder / "processor", local_files_only=True)
         self.model_path = path
         self.adapters = {}
         self._scheduler_config = pipe.scheduler.config
 
     def _load_lora(self, file: Path, name: str) -> None:
         # diffusers' Krea 2 converter takes only lora_A/lora_B. Files in Krea's own names
-        # (conradlocke's edit LoRAs) add an alpha per module, and some (Krea2FilterBypass)
-        # are a weight difference for the text fusion's layer mix.
+        # (conradlocke's edit LoRAs) add an alpha per module, kohya's (Kroma's 4-step DMD)
+        # name the matrices lora_down/lora_up, and some (Krea2FilterBypass) are a weight
+        # difference for the text fusion's layer mix.
         state = diffs_as_loras(load_file(file), lambda n, like: torch.eye(n, dtype=like.dtype))
-        self.pipe.load_lora_weights(fold_alphas(state), adapter_name=name)
+        self.pipe.load_lora_weights(fold_alphas(peft_lora_names(state)), adapter_name=name)
 
     def unload(self) -> None:
         if self.pipe is None:

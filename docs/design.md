@@ -324,8 +324,9 @@ class FamilyRunner:
 
 - **Model.** Krea 2 (Krea AI, June 2026, Krea 2 Community License): a 12.9B single-stream MMDiT with Qwen3-VL-4B as its text encoder (twelve tapped layers, fused in the transformer) and the Qwen-Image VAE. diffusers' `Krea2Pipeline` (#14045), which the pin already has. It does text-to-image only: Krea ships no edit model.
 - **Checkpoints.** The gated diffusers folders `krea/Krea-2-Raw` and `krea/Krea-2-Turbo` under `models/krea2/Krea-2-Raw/` and `models/krea2/Krea-2-Turbo/` (about 36 GB each: transformer 26.3 GB, text encoder 8.9 GB, VAE 0.5 GB, bf16), without the root `raw.safetensors` / `turbo.safetensors` (the same transformer in Krea's own format) or `images/`. Turbo's `model_index.json` sets `is_distilled`, which gives it the fixed shift `mu = 1.15`. The repos ship only a tokenizer, so each folder has a `processor/` with the tokenizer and Qwen3-VL-4B-Instruct's `processor_config.json`, for the edit's image-grounded encode.
+- **Kroma.** The `kroma` variant is lodestones' `lodestones/Kroma` (MIT, its README says, with Krea 2 under its own license): a full fine-tune of Krea 2 with Krea's Turbo delta merged in. Only `kroma-v0.3.1-turbo-opd.safetensors` (26.3 GB, bf16, on-policy distilled, the README's pick) is in `models/krea2/Kroma/`; the repo's base and teacher checkpoints are left out. It is a single-file transformer in Krea's own key names (the same 430 tensors as Krea's `turbo.safetensors`), loaded with `Krea2Transformer2DModel.from_single_file`. The rest of the pipeline comes from `configs/krea2/Krea-2-Turbo/`, Turbo's folder with only `transformer/config.json` (8.8 GB, a server-side copy on Drive), which is the job's `config`. Turbo's `is_distilled` gives Kroma the shift 1.15 its README asks for. Any other single file in that folder runs the same way.
 - **Variants `raw` and `turbo`**, modes `t2i` and `edit`, minimum GPU A100: the transformer alone overflows an L4. The usual offload rule keeps them resident on an 80 GB A100 or an H100 and offloads on a 40 GB A100. Switching variants reloads.
-- **Parameters:** prompt, width and height (multiples of 16; Raw up to 1536², as Krea runs it up to 1K, and Turbo up to 2048²), steps and seed. Raw adds a negative prompt and CFG. Krea's `guidance_scale` is `cond + s · (cond − uncond)`, so the form's CFG is the usual one (1 = off) and the runner sends CFG − 1: Raw defaults to 28 steps and CFG 5.5 (diffusers' 4.5). Turbo runs 8 steps with no CFG and no negative prompt.
+- **Parameters:** prompt, width and height (multiples of 16; Raw up to 1536², as Krea runs it up to 1K, and Turbo up to 2048²), steps and seed. Raw adds a negative prompt and CFG. Krea's `guidance_scale` is `cond + s · (cond − uncond)`, so the form's CFG is the usual one (1 = off) and the runner sends CFG − 1: Raw defaults to 28 steps and CFG 5.5 (diffusers' 4.5). Turbo runs 8 steps with no CFG and no negative prompt. Kroma runs 8 steps (16 at most; its README says 8 to 12) and adds a negative prompt and CFG, 1 by default (off), up to 3: the README runs 1 to 1.5.
 - **Edit.** Two community LoRAs by conradlocke (`conradlocke/krea2-identity-edit`, V2, trained on Raw; free for personal use, and a licence from the author for commercial use), in `loras/krea2/`: *General edit* (`krea2_general_edit_v2`, instructions: remove, recolour, relight, restyle) and *Identity* (`krea2_identity_edit_v2`, the person from a photo in a new scene, pose or outfit). *Edit LoRA* picks one, and the descriptor adds it to the spec as `edit_lora` (refused at submit if it isn't in Drive). A LoRA row naming it sets its weight instead of the default 1. *General edit* reads the source alone. *Identity* reads the source, and optionally a second image, the person, with the source as the scene (`max_refs` 1). Raw edits default to 20 steps and CFG 3, conradlocke's settings for removals; Turbo's 8 steps suit most edits.
 - **How an edit runs.** The runner ports what comfyui-krea2edit (Apache-2.0, 2.x) does, which mirrors the trainer's `predict_velocity_edit`. The torch-free geometry and prompt are in `degas_worker/families/krea2_edit.py`.
   - *Appearance.* Each image is VAE-encoded, normalized as the pipeline's latents are, and packed. Its clean tokens go before the noisy target's on every transformer call (`prepend_refs`, which replaces `forward` on the instance as `limit_to_areas` does), told apart only by the RoPE frame axis: images 1, 2, the target 0. All tokens share the step's timestep modulation, and only the target's come back.
@@ -333,7 +334,7 @@ class FamilyRunner:
   - *Boost.* The target's attention to an image's tokens is raised by `log(boost)` in the logits: 4 for General edit, 2 for Identity's person and 1 for its scene. The boost goes into each block's attention mask, which becomes an additive float mask.
   - *Grounded encode.* The prompt is encoded by Qwen3-VL together with the images (each at most 768 px on the long side), with Krea's system prompt and the vision tokens before the prompt in the user turn, unpadded, and passed as `prompt_embeds`. With CFG, the negative is the empty prompt with the same images, which is what the LoRAs were trained with as the unconditional. Both are padded to one length afterwards, since the pipeline builds one set of position ids for both.
 - **Sampler.** *Sampler* (under More settings, every variant and mode) is *Euler* (the default) or *ER-SDE*, as for Qwen-Image 2.1 (above). The runner builds the scheduler from the pipeline's config for each job, so Krea's resolution-aware shift applies to either. An edit's references are prepended inside the transformer, so the sampler only ever steps the target's latents. Live on an A100 (2026-11-03, 1024², one seed): Raw with Euler and with ER-SDE (28 steps) and Turbo with ER-SDE (8 steps) all gave clean images, ER-SDE's again a different composition from Euler's on the same seed. The same session ran a Qwen-Image 2.1 ER-SDE job after the scheduler moved to `flow_samplers.py`, also clean.
-- **LoRAs:** single files, in `loras/krea2/`, loaded by `Krea2LoraLoaderMixin`, which converts Krea's and ai-toolkit's key names. Civitai's `Krea 2` LoRAs are offered to both variants (Krea says LoRAs trained on Raw work on Turbo), and `Krea 2 Turbo` ones to Turbo.
+- **LoRAs:** single files, in `loras/krea2/`, loaded by `Krea2LoraLoaderMixin`, which converts Krea's and ai-toolkit's key names. Civitai's `Krea 2` LoRAs are offered to both variants (Krea says LoRAs trained on Raw work on Turbo), and `Krea 2 Turbo` ones to Turbo. Kroma takes the `Krea 2` and `Krea 2 Turbo` ones too, since it has Turbo merged in, and Hugging Face files named for Kroma go to it alone. Kroma's own `4-steps-dmd-lora.safetensors` (rank 128, kohya's `lora_down`/`lora_up` with alphas, which the runner renames to `lora_A`/`lora_B` before folding the alphas) is in `loras/krea2/` as `kroma_4_steps_dmd`, tagged for Kroma: 4 steps, CFG 1, weight 0.5 (its metadata says 0.4 to 0.6).
 - **Not in v1:** the edit's knobs (boost, grounding size, placement), the reference masks (`ref_boost_mask`), Ostris's appended-reference LoRAs (`Krea2OstrisEdit`), the fp8 transformer on an L4, and `inpaint`.
 
 **BluePixel (`bluepixel`)**
@@ -388,7 +389,7 @@ MyDrive/degas/
     flux3/         flux-3-image-klein-base/ (the modular diffusers folder, without variants/ or BFL's root files)
     moss/          MOSS-Image-Base/, MOSS-Image-SFT/, Kromoss/ (the repos' diffusers folders, without assets/)
     fibo2/         Fibo-2.0-dev/ (the diffusers folder with fonts/, without assets/ or fine_tuning/)
-    krea2/         Krea-2-Raw/, Krea-2-Turbo/ (the diffusers folders, without the root *.safetensors or images/; processor/ added)
+    krea2/         Krea-2-Raw/, Krea-2-Turbo/ (the diffusers folders, without the root *.safetensors or images/; processor/ added); Kroma/*.safetensors (single-file transformers)
     bluepixel/     BluePixel-Turbo/ (the diffusers folder, without README.md, LICENSE.md or NOTICE)
     ltx2/          <variant>/…   (diffusers folders: ltx25/, ltx23-distilled/, ltx23/; latent_upsampler/ inside for Upscale)
   loras/
@@ -399,7 +400,7 @@ MyDrive/degas/
     klein/         *.safetensors
     moss/          *.safetensors (kohya; Kromoss's 8-steps-dmd-lora)
     flux3/         *.safetensors
-    krea2/         *.safetensors (conradlocke's krea2_general_edit_v2 and krea2_identity_edit_v2 for edits)
+    krea2/         *.safetensors (conradlocke's krea2_general_edit_v2 and krea2_identity_edit_v2 for edits; Kroma's kroma_4_steps_dmd)
     ltx2/          *.safetensors (sidecar `variants` from Civitai: ltx23 + ltx23-distilled, or ltx25)
   controlnets/
     sdxl/          *.safetensors or diffusers dirs
@@ -425,6 +426,7 @@ MyDrive/degas/
                    (the repos' configs and tokenizers, no weights)
     flux1/         FLUX.1-dev/ (the diffusers folder without transformer weights: T5, CLIP,
                    VAE, scheduler, and transformer/config.json)
+    krea2/         Krea-2-Turbo/ (Turbo's folder without transformer weights, for Kroma)
 ```
 
 **Sidecar YAML** (optional; every field is optional):
@@ -851,6 +853,8 @@ Phases are numbered from 0.
     - `t2i` bookshop, AusBoss style without *Uncensored* (Qwen-Image 2.1's encoder writing, Fibo's own encoder back without reloading the transformer): a caption close to the Heretic's, and the sign spelled right with its dash. 243 s, including the first copy of Qwen-Image 2.1 (36 GB).
 
 19. **Krea 2.** ✅ Built and tested on an A100. The `krea2` family (§4.3): Krea 2 Raw and Turbo for `t2i` and `edit`. Krea ships no edit model, so an edit runs conradlocke's General or Identity Edit LoRA with comfyui-krea2edit's recipe ported to the stock pipeline: the images' clean VAE tokens put before the target's on their own RoPE frames, their attention boosted, and the prompt encoded together with the images. The descriptor adds the edit LoRA as the spec's `edit_lora`. Civitai's `Krea 2` and `Krea 2 Turbo` LoRAs import to `loras/krea2/`.
+
+    Added later: the `kroma` variant (§4.3), lodestones' Kroma v0.3.1, a single-file transformer on Turbo's folder in `configs/krea2/`, with its 4-step DMD LoRA in `loras/krea2/`.
 
     Live test on an A100 40 GB, normal memory (2026-10-26, diffusers 0.42.0.dev0 at `de988b7e`, torch 2.11.0), on the real server. The fourteen images are kept in the library under the tag `krea2-test`, titled by job.
     - Each variant (36 GB) is over a 40 GB card's resident share, so it ran offloaded: under 1 GB stays on the GPU between jobs. The first Raw job finished 5 min after the session request: about 2 min for the cold copy, 15 s to load, then about 2 s a step at 1024² (28 steps, CFG 5.5) and 20 s to decode. Later Raw `t2i` jobs took 75–100 s.

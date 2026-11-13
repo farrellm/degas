@@ -274,7 +274,7 @@ def test_plan_krea2_loras() -> None:
     p = plan(v)
     assert [f.path.split("/")[1] for f in p.files] == ["krea2"]
     assert p.variants is None
-    assert plan({**v, "baseModel": "Krea 2 Turbo"}).variants == ["turbo"]
+    assert plan({**v, "baseModel": "Krea 2 Turbo"}).variants == ["turbo", "kroma"]
     assert plan({**v, "baseModel": "Flux.1 Krea"}).files[0].path.split("/")[1] == "flux1"
 
 

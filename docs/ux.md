@@ -333,9 +333,10 @@ Built. Fibo 2.0 is an image family found under the Model button, with one varian
 
 ### Phase 19: Krea 2
 
-Built. Krea 2 is an image family found under the Model button, with two variants, *Krea 2 Raw* and *Krea 2 Turbo*, each doing *From text* and *Edit*. Each one lists only the models in its own folder. The form comes from the schema, with no new widgets.
+Built. Krea 2 is an image family found under the Model button, with three variants, *Krea 2 Raw*, *Krea 2 Turbo* and *Kroma* (added later), each doing *From text* and *Edit*. Each one lists only the models in its own folder. The form comes from the schema, with no new widgets.
 
 - **Raw** has a negative prompt and a CFG slider (default 5.5, or 3 in *Edit*; its description says 1 turns it off). **Turbo** has neither, and *Steps* defaults to 8, with the field saying the model is distilled to 8. Raw's sizes go up to 1536², Turbo's to 2048².
+- **Kroma** (lodestones' fine-tune with Turbo merged in) has Turbo's sizes and 8 steps (the field says 8 to 12, or 4 with its 4-step DMD LoRA), plus a negative prompt and a CFG slider that defaults to 1 (off); its description says Kroma runs at 1 to 1.5. Its 4-step DMD LoRA is listed in the LoRAs row as *Kroma 4-step DMD*.
 - **Edit LoRA** (in *Edit* only) is a select: *General edit* (the default) or *Identity*. Its description says Identity puts the person from the photo into the scene or pose the prompt describes, and that a second image is the person and the source the scene.
 - **Images row.** It takes 1 image after the source, which only *Identity* reads. With *General edit*, Generate is refused with *Only Identity reads a second image, the person*.
 - The edit LoRAs are ordinary LoRAs in `loras/krea2/`, so the LoRAs row lists them too. Choosing one there sets its weight. The job loads the one *Edit LoRA* names either way.

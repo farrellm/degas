@@ -1,4 +1,5 @@
-"""Phase 19: Krea 2 (text-to-image, and edits through conradlocke's edit LoRAs), Raw and Turbo."""
+"""Phase 19: Krea 2 (text-to-image, and edits through conradlocke's edit LoRAs), Raw and Turbo;
+and Kroma, a single-file fine-tune on Turbo's folder."""
 
 from typing import Any
 
@@ -6,9 +7,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from degas.families.base import SpecError, describe, spec_assets
-from degas.families.krea2 import EDIT_LORAS, Krea2
+from degas.families.krea2 import EDIT_LORAS, KROMA_BASE, Krea2
 
-from .conftest import KREA2_GENERAL, KREA2_IDENTITY, KREA2_RAW, KREA2_TURBO, Harness, services
+from .conftest import (
+    KREA2_GENERAL,
+    KREA2_IDENTITY,
+    KREA2_RAW,
+    KREA2_TURBO,
+    KROMA,
+    Harness,
+    services,
+)
 from .test_video import image, results, run, upload
 
 SHA = "sha256:" + "a" * 64
@@ -20,6 +29,7 @@ T2I: dict[str, Any] = {
     "params": {"prompt": "a fox in the snow"},
 }
 TURBO: dict[str, Any] = {**T2I, "variant": "turbo", "model": {"path": KREA2_TURBO["path"]}}
+KROMA_T2I: dict[str, Any] = {**T2I, "variant": "kroma", "model": {"path": KROMA["path"]}}
 EDIT: dict[str, Any] = {
     **T2I,
     "mode": "edit",
@@ -49,7 +59,25 @@ def test_turbo_has_no_cfg_or_negative_prompt() -> None:
     assert (spec["params"]["width"], spec["params"]["steps"]) == (2048, 8)
 
 
-@pytest.mark.parametrize("base", [T2I, TURBO, EDIT])
+def test_kroma_runs_turbo_s_steps_with_optional_cfg() -> None:
+    spec = Krea2().validate(KROMA_T2I)
+    params = spec["params"]
+    assert (params["steps"], params["cfg"], params["negative_prompt"]) == (8, 1.0, "")
+    assert Krea2().param_schema("kroma", "t2i")["properties"]["width"]["maximum"] == 2048
+    assert Krea2().param_schema("kroma", "edit")["properties"]["steps"]["default"] == 8
+
+
+def test_kroma_takes_the_rest_from_turbo_s_folder() -> None:
+    spec = Krea2().validate(KROMA_T2I)
+    assert spec["config"] == {"path": KROMA_BASE, "size": None}
+    assert [(a["path"], a["kind"]) for a in spec_assets(spec)] == [
+        (KROMA["path"], "model"),
+        (KROMA_BASE, "config"),
+    ]
+    assert "config" not in Krea2().validate(TURBO)
+
+
+@pytest.mark.parametrize("base", [T2I, TURBO, KROMA_T2I, EDIT])
 def test_every_variant_and_mode_offers_er_sde(base: dict[str, Any]) -> None:
     assert Krea2().validate(base)["params"]["sampler"] == "euler"
     params = {**base["params"], "sampler": "er_sde"}
@@ -65,6 +93,7 @@ def test_variants_read_their_own_folders() -> None:
     variants = {v["id"]: v for v in describe(Krea2())["variants"]}
     assert variants["raw"]["model_dir"] == "models/krea2/Krea-2-Raw"
     assert variants["turbo"]["model_dir"] == "models/krea2/Krea-2-Turbo"
+    assert variants["kroma"]["model_dir"] == "models/krea2/Kroma"
     assert all(v["modes"] == ["t2i", "edit"] for v in variants.values())
     assert all(v["min_gpu"] == "A100" and v["max_refs"] == 1 for v in variants.values())
 
@@ -123,6 +152,12 @@ def test_a_krea2_job_runs_on_its_runner(client: TestClient, harness: Harness) ->
     done = run(client, TURBO)
     assert harness.krea2.calls[-1] == {"mode": "t2i", "images": []}
     assert done["spec"]["model"]["size"] == KREA2_TURBO["size"]
+    assert len(results(client, done["id"])) == 1
+
+
+def test_a_kroma_job_fetches_turbo_s_folder(client: TestClient, harness: Harness) -> None:
+    done = run(client, KROMA_T2I)
+    assert done["spec"]["config"]["path"] == KROMA_BASE
     assert len(results(client, done["id"])) == 1
 
 

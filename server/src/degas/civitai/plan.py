@@ -38,7 +38,8 @@ BASE_MODELS: dict[str, tuple[str, list[str] | None]] = {
     "Flux.2 Klein 9B-base": ("klein", None),
     # LoRAs trained on Raw work on Turbo too (Krea's advice); Turbo-trained ones are tagged.
     "Krea 2": ("krea2", None),
-    "Krea 2 Turbo": ("krea2", ["turbo"]),
+    # Kroma has Turbo's delta merged in.
+    "Krea 2 Turbo": ("krea2", ["turbo", "kroma"]),
     "Qwen 2": ("qwen21", None),
     "Qwen 2.1": ("qwen21", None),
     "Wan Video 2.2 TI2V-5B": ("wan22", ["ti2v-5b"]),
@@ -342,7 +343,8 @@ NAMED_BASES: list[tuple[re.Pattern[str], str, str, list[str] | None]] = [
             ["wan21-i2v-14b", "wan21-flf2v-14b"],
         ),
         (r"klein.?9b|9b.?klein", "FLUX.2 klein 9B", "klein", None),
-        (r"krea.?2.?turbo", "Krea 2 Turbo", "krea2", ["turbo"]),
+        (r"kroma", "Kroma", "krea2", ["kroma"]),
+        (r"krea.?2.?turbo", "Krea 2 Turbo", "krea2", ["turbo", "kroma"]),
         (r"krea.?2(?![0-9])", "Krea 2", "krea2", None),
         (r"flux.?1|flux(?![._ -]?2)", "FLUX.1", "flux1", None),
         (r"qwen.?image.?2", "Qwen-Image 2", "qwen21", None),

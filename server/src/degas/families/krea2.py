@@ -7,6 +7,10 @@ Identity Edit LoRA (`loras/krea2/`) with the source fed in as clean in-context t
 prompt encoded together with the images, as comfyui-krea2edit does; the descriptor adds the
 LoRA to the spec as `edit_lora`. Identity Edit takes a second image, the person to put into
 the source's scene.
+
+Kroma (lodestones' fine-tune, with Krea's Turbo delta merged in) is a third variant: single-file
+transformers in Krea's own format under `models/krea2/Kroma/`, with the text encoder, VAE and
+configs from Turbo's diffusers folder in `configs/krea2/`, without its transformer weights.
 """
 
 from typing import Any
@@ -41,6 +45,9 @@ from degas.families.validation import (
 from degas_worker.spec import Spec
 
 MODELS = "models/krea2"
+# Turbo's folder with only `transformer/config.json`: the rest of a Kroma pipeline. Turbo's
+# `is_distilled` (the fixed shift 1.15) is Kroma's too.
+KROMA_BASE = "configs/krea2/Krea-2-Turbo"
 MAX_LORAS = 8
 # Identity Edit reads a scene (the source) and a person; General Edit reads the source alone.
 MAX_REFS = 1
@@ -61,6 +68,12 @@ PRESETS_1K = (
     (768, 1344),
     (1344, 768),
 )
+TURBO_SIZE = SizeConstraints(
+    multiple_of=16,
+    min_pixels=512 * 512,
+    max_pixels=2048 * 2048,
+    presets=(*PRESETS_1K, (1536, 1536), (2048, 2048)),
+)
 SIZES = {
     "raw": SizeConstraints(
         multiple_of=16,
@@ -68,12 +81,8 @@ SIZES = {
         max_pixels=1536 * 1536,
         presets=(*PRESETS_1K, (1536, 1536)),
     ),
-    "turbo": SizeConstraints(
-        multiple_of=16,
-        min_pixels=512 * 512,
-        max_pixels=2048 * 2048,
-        presets=(*PRESETS_1K, (1536, 1536), (2048, 2048)),
-    ),
+    "turbo": TURBO_SIZE,
+    "kroma": TURBO_SIZE,
 }
 
 
@@ -103,6 +112,14 @@ class Krea2:
             model_dir=f"{MODELS}/Krea-2-Turbo",
             max_refs=MAX_REFS,
         ),
+        Variant(
+            id="kroma",
+            label="Kroma",
+            min_gpu="A100",
+            modes=("t2i", "edit"),
+            model_dir=f"{MODELS}/Kroma",
+            max_refs=MAX_REFS,
+        ),
     )
 
     def size_constraints(self, variant: str) -> SizeConstraints:
@@ -112,7 +129,7 @@ class Krea2:
         find_variant(self, variant, mode)
         edit = mode == "edit"
         props: dict[str, JsonSchema] = {"prompt": prompt_prop()}
-        if variant == "raw":
+        if variant != "turbo":
             props["negative_prompt"] = negative_prompt_prop()
         top = SIZES[variant].presets[-1][0]
         props.update(size_props((1024, 1024), minimum=512, maximum=top, multiple_of=16))
@@ -127,6 +144,21 @@ class Krea2:
                 "minimum": 1,
                 "maximum": 10,
                 "multipleOf": 0.5,
+                "x-widget": "slider",
+            }
+        elif variant == "kroma":
+            props["steps"] = steps_prop(
+                8, 16, "Kroma is tuned for 8 to 12, or 4 with its 4-step DMD LoRA."
+            )
+            props["cfg"] = {
+                "type": "number",
+                "title": "CFG",
+                "description": "Kroma runs at 1 to 1.5. 1 turns it off, which halves the time "
+                "and drops the negative prompt.",
+                "default": 1.0,
+                "minimum": 1,
+                "maximum": 3,
+                "multipleOf": 0.1,
                 "x-widget": "slider",
             }
         else:
@@ -169,6 +201,8 @@ class Krea2:
             "inputs": inputs,
             "control": [],
         }
+        if variant == "kroma":
+            out["config"] = {"path": KROMA_BASE, "size": None}
         if mode == "edit":
             kind = params["edit_lora"]
             refs = validate_refs((raw or {}).get("refs"), MAX_REFS)
