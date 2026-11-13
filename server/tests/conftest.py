@@ -474,6 +474,13 @@ def some[T](value: T | None) -> T:
     return value
 
 
+@pytest.fixture(autouse=True)
+def plenty_of_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The worker's cache keeps `DISK_RESERVE` free on the real disk; tmp_path may have less (a
+    small /tmp tmpfs), which would evict every asset the fake VM holds."""
+    monkeypatch.setattr("degas_worker.cache._disk_free", lambda _path: 1 << 50)
+
+
 @pytest.fixture
 def harness(tmp_path: Path) -> Harness:
     return Harness(tmp_path)
