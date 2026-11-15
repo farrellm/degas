@@ -8,6 +8,7 @@ from degas.families.flux3 import Flux3
 from degas.families.klein import Klein
 from degas.families.krea2 import Krea2
 from degas.families.ltx2 import Ltx2
+from degas.families.minimax import MiniMax
 from degas.families.moss import Moss
 from degas.families.qwen21 import Qwen21
 from degas.families.sdxl import Sdxl
@@ -25,6 +26,7 @@ FAMILIES: dict[str, FamilyDescriptor] = {
         Moss(),
         Fibo2(),
         BluePixel(),
+        MiniMax(),
         Wan22(),
         Ltx2(),
     )

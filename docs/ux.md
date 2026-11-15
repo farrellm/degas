@@ -348,6 +348,14 @@ Built. BluePixel is an image family found under the Model button, with one varia
 - **Settings:** *Steps* (4, and the field says the model is distilled to 4), *CFG* (3; its description says 1 turns it off and halves the time) and the size. Sizes are multiples of 64 and default to 4096². The presets are 4K at four aspects each way, plus 1K and 2K squares for quicker edits.
 - **No Images row**: the variant reads no references (`max_refs` 0). Its LoRAs row stays empty, and a job with a LoRA is refused with *BluePixel doesn't take LoRAs*.
 
+### Phase 21: MiniMax H3 Image
+
+Built. MiniMax H3 Image is an image family found under the Model button, with one variant, *MiniMax-H3-Image*, doing *From text* and *Edit*. The form comes from the schema, with no new widgets.
+
+- **Settings:** only the size and seed. The model is distilled to six fixed steps with no CFG, so there's no *Steps*, *CFG* or negative prompt. Sizes are multiples of 32 and default to 2048²; the presets are 2K at four aspects each way, then MiniMax's 16-megapixel sizes. The prompt's description says to describe the whole picture, and in an edit to name the images as `<Picture 1>` (the source), `<Picture 2>` and so on, saying what to keep and then what to change.
+- **Images row** (*Edit*): up to 15 images after the source.
+- Its LoRAs row stays empty, and a job with a LoRA is refused with *MiniMax H3 Image doesn't take LoRAs*.
+
 ## 5. Component inventory
 
 | Component | Status | Notes |

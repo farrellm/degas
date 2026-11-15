@@ -270,6 +270,20 @@ describe('Create', () => {
     expect(await screen.findByRole('button', { name: 'Generate' })).toBeEnabled()
   })
 
+  it("shows the prompt's description under it", async () => {
+    const prompt = { ...SCHEMA.properties.prompt, description: 'Name the images as <Picture 1>.' }
+    mockApi({
+      'GET /api/families/sdxl/schema': () => ({
+        ...SCHEMA,
+        properties: { ...SCHEMA.properties, prompt },
+      }),
+    })
+    renderApp()
+    expect(await screen.findByLabelText('Prompt')).toHaveAccessibleDescription(
+      'Name the images as <Picture 1>.',
+    )
+  })
+
   it('saves the current prompt and swaps in a saved one', async () => {
     const saved: unknown[] = []
     mockApi({

@@ -80,9 +80,15 @@ export function SchemaForm({
                 className={i > 0 ? 'secondary-prompt' : undefined}
                 rows={i === 0 ? 3 : 1}
                 placeholder={i === 0 ? promptPlaceholder : undefined}
+                aria-describedby={prop.description ? `param-${name}-note` : undefined}
                 value={String(values[name] ?? '')}
                 onChange={(e) => set(name, e.target.value)}
               />
+              {prop.description && (
+                <small id={`param-${name}-note`} className="prompt-note">
+                  {prop.description}
+                </small>
+              )}
             </Fragment>
           ))}
         </div>

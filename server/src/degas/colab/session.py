@@ -41,20 +41,22 @@ WORKER_MATCH = "degas_worker.app:"  # finds the worker in `ps`, however it was s
 STARTED_MARKER = "@@degas-worker-started"
 PORT_WAIT_S = 90  # how long a new worker waits for the old one's port
 RCLONE_URL = "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
-# Qwen-Image 2.1's pipeline (huggingface/diffusers#14804), LTX-2.5's (its duration head and
-# Gemma 4 text encoder), FLUX 3's modular pipeline and prompt upsampler (#15046, #15058) and
-# Fibo 2.0's (#14991) aren't in a diffusers release yet (design §11). A commit on main with
-# all of them, and Krea 2's (#14045).
-DIFFUSERS_PIN = (
-    "diffusers @ git+https://github.com/huggingface/diffusers"
-    "@de988b7ee77c393a63865d265d19e267ef9c7bf5"
-)
+# diffusers 0.43.0 is the first release with every pipeline the families use: Qwen-Image 2.1
+# (huggingface/diffusers#14804), LTX-2.5 (its duration head and Gemma 4 text encoder), FLUX 3's
+# modular pipeline and prompt upsampler (#15046, #15058), Fibo 2.0 (#14991), Krea 2 (#14045)
+# and MiniMax-H3-Image (#15230).
+DIFFUSERS_PIN = "diffusers==0.43.0"
 # What the pin needs that an older diffusers lacks.
 DIFFUSERS_CHECK = (
     "from diffusers import QwenImage21Pipeline, LTX2Pipeline, BriaFibo2Pipeline, Krea2Pipeline;"
     " from diffusers.pipelines.ltx2 import LTX2DurationHead;"
-    " from diffusers.modular_pipelines.flux3.prompt_upsampler import upsample_prompt"
+    " from diffusers.modular_pipelines.flux3.prompt_upsampler import upsample_prompt;"
+    " from diffusers.modular_pipelines import MiniMaxH3ImageBlocks"
 )
+# MiniMax-H3-Image's int8 weights are torchao tensors, saved as safetensors (torchao 0.16 and
+# up). The image's torchao (0.10) is also older than peft accepts for loading LoRAs.
+TORCHAO_PIN = "torchao==0.18.0"
+TORCHAO_MIN = (0, 16)
 # diffusers' LTX-2 pipelines import Gemma 4's text encoder, added in transformers 5.10.1.
 TRANSFORMERS_MIN = "5.10.1"
 
@@ -449,13 +451,11 @@ class SessionManager:
             "python3 -c 'import av' 2>/dev/null || python3 -m pip install -q av",
             timeout=300,
         )
-        # The image's torchao (0.10) is older than peft accepts, and peft then refuses to load
-        # any LoRA ("incompatible version of torchao"). Nothing here uses torchao: remove it.
         await t.run(
             "python3 -c 'import importlib.metadata as m, sys;"
-            ' sys.exit(tuple(map(int, m.version("torchao").split(".")[:2])) < (0, 16))\''
-            " 2>/dev/null || python3 -m pip uninstall -y -q torchao 2>/dev/null; true",
-            timeout=120,
+            ' sys.exit(tuple(map(int, m.version("torchao").split(".")[:2]))'
+            f" < {TORCHAO_MIN})' 2>/dev/null || python3 -m pip install -q '{TORCHAO_PIN}'",
+            timeout=300,
         )
         # Upgrade transformers and install the pinned diffusers only when the image's are too
         # old for LTX-2.5 and Qwen-Image 2.1.

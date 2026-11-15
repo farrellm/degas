@@ -263,8 +263,8 @@ class FakeLtx:
 class FakeQwen:
     """Records the sizes of the condition images (source first, then references) and mask.
 
-    Also stands in for FLUX.1, FLUX.2 [klein], Krea 2, MOSS-Image and BluePixel, recording the
-    assets each job names."""
+    Also stands in for FLUX.1, FLUX.2 [klein], Krea 2, MOSS-Image, BluePixel and MiniMax,
+    recording the assets each job names."""
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
@@ -385,6 +385,7 @@ class Harness:
         self.moss = FakeQwen()
         self.fibo2 = FakeFlux3()
         self.bluepixel = FakeQwen()
+        self.minimax = FakeQwen()
         self.sam = FakeSam()
         self.trace = FakeTrace()
         self.worker_paths = Paths(home=tmp_path / "vm", models=tmp_path / "vm-models")
@@ -415,6 +416,7 @@ class Harness:
                 "moss": lambda: self.moss,
                 "fibo2": lambda: self.fibo2,
                 "bluepixel": lambda: self.bluepixel,
+                "minimax": lambda: self.minimax,
             },
             rclone=str(rclone),
             exit_process=exit_process,
@@ -760,6 +762,13 @@ BLUEPIXEL = {
     "drive_file_id": "bpt",
     "size": 55,
 }
+MINIMAX = {
+    "path": "models/minimax/MiniMax-H3-Image-int8",
+    "family": "minimax",
+    "kind": "model",
+    "drive_file_id": "mmx",
+    "size": 51,
+}
 LTX25 = {
     "path": "models/ltx2/ltx25/LTX-2.5-Diffusers",
     "family": "ltx2",
@@ -812,6 +821,7 @@ def client(harness: Harness) -> Iterator[TestClient]:
                 KREA2_GENERAL,
                 KREA2_IDENTITY,
                 BLUEPIXEL,
+                MINIMAX,
                 INPAINT_MODEL,
                 SAM,
                 DEPTH,

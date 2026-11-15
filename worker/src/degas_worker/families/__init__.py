@@ -41,6 +41,12 @@ def _bluepixel() -> FamilyRunner:
     return BluePixelRunner()
 
 
+def _minimax() -> FamilyRunner:
+    from degas_worker.families.minimax import MiniMaxRunner  # noqa: PLC0415 - diffusers, lazily
+
+    return MiniMaxRunner()
+
+
 def _krea2() -> FamilyRunner:
     from degas_worker.families.krea2 import Krea2Runner  # noqa: PLC0415 - imports diffusers lazily
 
@@ -80,6 +86,7 @@ RUNNERS: dict[str, Callable[[], FamilyRunner]] = {
     "moss": _moss,
     "fibo2": _fibo2,
     "bluepixel": _bluepixel,
+    "minimax": _minimax,
     "qwen21": _qwen21,
     "wan22": _wan22,
     "ltx2": _ltx2,

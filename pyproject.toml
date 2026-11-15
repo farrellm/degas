@@ -61,7 +61,7 @@ packages = ["degas", "degas_worker"]
 # GPU-only deps: installed on Colab, not in CI
 module = [
     "torch.*", "diffusers.*", "transformers.*", "peft.*", "accelerate.*", "numpy.*", "cv2.*",
-    "safetensors.*", "onnxruntime.*",
+    "safetensors.*", "onnxruntime.*", "torchao.*", "huggingface_hub.*",
 ]
 ignore_missing_imports = true
 

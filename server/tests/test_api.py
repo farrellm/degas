@@ -55,6 +55,7 @@ def test_families_and_schema(client: TestClient) -> None:
         "moss",
         "fibo2",
         "bluepixel",
+        "minimax",
         "wan22",
         "ltx2",
     ]
