@@ -10,6 +10,7 @@ from degas.families.krea2 import Krea2
 from degas.families.ltx2 import Ltx2
 from degas.families.minimax import MiniMax
 from degas.families.moss import Moss
+from degas.families.pan2 import Pan2
 from degas.families.qwen21 import Qwen21
 from degas.families.sdxl import Sdxl
 from degas.families.wan22 import Wan22
@@ -29,5 +30,6 @@ FAMILIES: dict[str, FamilyDescriptor] = {
         MiniMax(),
         Wan22(),
         Ltx2(),
+        Pan2(),
     )
 }

@@ -58,6 +58,7 @@ def test_families_and_schema(client: TestClient) -> None:
         "minimax",
         "wan22",
         "ltx2",
+        "pan2",
     ]
     by_id = {f["id"]: f for f in families}
     assert by_id["sdxl"]["variants"][0]["modes"] == ["t2i", "i2i", "inpaint", "outpaint"]

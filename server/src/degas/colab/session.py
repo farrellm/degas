@@ -43,22 +43,28 @@ PORT_WAIT_S = 90  # how long a new worker waits for the old one's port
 RCLONE_URL = "https://downloads.rclone.org/rclone-current-linux-amd64.zip"
 # diffusers 0.43.0 is the first release with every pipeline the families use: Qwen-Image 2.1
 # (huggingface/diffusers#14804), LTX-2.5 (its duration head and Gemma 4 text encoder), FLUX 3's
-# modular pipeline and prompt upsampler (#15046, #15058), Fibo 2.0 (#14991), Krea 2 (#14045)
-# and MiniMax-H3-Image (#15230).
+# modular pipeline and prompt upsampler (#15046, #15058), Fibo 2.0 (#14991), Krea 2 (#14045),
+# MiniMax-H3-Image (#15230) and PAN 2 (#15202).
 DIFFUSERS_PIN = "diffusers==0.43.0"
 # What the pin needs that an older diffusers lacks.
 DIFFUSERS_CHECK = (
     "from diffusers import QwenImage21Pipeline, LTX2Pipeline, BriaFibo2Pipeline, Krea2Pipeline;"
     " from diffusers.pipelines.ltx2 import LTX2DurationHead;"
     " from diffusers.modular_pipelines.flux3.prompt_upsampler import upsample_prompt;"
-    " from diffusers.modular_pipelines import MiniMaxH3ImageBlocks"
+    " from diffusers.modular_pipelines import MiniMaxH3ImageBlocks, PAN2Blocks"
 )
 # MiniMax-H3-Image's int8 weights are torchao tensors, saved as safetensors (torchao 0.16 and
 # up). The image's torchao (0.10) is also older than peft accepts for loading LoRAs.
 TORCHAO_PIN = "torchao==0.18.0"
 TORCHAO_MIN = (0, 16)
-# diffusers' LTX-2 pipelines import Gemma 4's text encoder, added in transformers 5.10.1.
-TRANSFORMERS_MIN = "5.10.1"
+# diffusers' LTX-2 pipelines import Gemma 4's text encoder, added in transformers 5.10.1, and
+# PAN 2's import Qwen3.5's (its text encoder was saved with 5.19.0).
+TRANSFORMERS_MIN = "5.19.0"
+# What the transformers floor must have.
+TRANSFORMERS_CHECK = (
+    "from transformers import Gemma4UnifiedForConditionalGeneration,"
+    " Qwen3_5TextModel, Qwen3_5ForConditionalGeneration"
+)
 
 # Runs in the Colab kernel so the worker inherits its CUDA environment (Phase 0, finding 6).
 # The old worker is killed outright: on SIGTERM uvicorn waits for its connections to close, and
@@ -458,9 +464,9 @@ class SessionManager:
             timeout=300,
         )
         # Upgrade transformers and install the pinned diffusers only when the image's are too
-        # old for LTX-2.5 and Qwen-Image 2.1.
+        # old for LTX-2.5, Qwen-Image 2.1 and PAN 2.
         await t.run(
-            "python3 -c 'from transformers import Gemma4UnifiedForConditionalGeneration'"
+            f"python3 -c '{TRANSFORMERS_CHECK}'"
             f" 2>/dev/null || python3 -m pip install -q 'transformers>={TRANSFORMERS_MIN}'",
             timeout=600,
         )

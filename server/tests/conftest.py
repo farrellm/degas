@@ -5,6 +5,7 @@ import json
 import stat
 import threading
 from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -231,6 +232,22 @@ class FakeWan:
         pass
 
 
+class FakePan2(FakeWan):
+    """FakeWan that records the upsampler each job names, and returns a caption with each clip
+    when it has one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.upsamplers: list[str | None] = []
+
+    def run(self, spec: dict[str, Any], seeds: list[int], ctx: RunContext) -> Iterator[Output]:
+        upsampler = spec.get("upsampler")
+        self.upsamplers.append(upsampler["path"] if upsampler else None)
+        caption = json.dumps({"video_style": spec["params"]["prompt"]}) if upsampler else None
+        for out in super().run(spec, seeds, ctx):
+            yield replace(out, caption=caption)
+
+
 class FakeLtx:
     """Encodes a few solid frames with a second of silence; records each mode's images."""
 
@@ -377,6 +394,7 @@ class Harness:
         self.runner = FakeSdxl()
         self.wan = FakeWan()
         self.ltx = FakeLtx()
+        self.pan2 = FakePan2()
         self.qwen = FakeQwen()
         self.flux = FakeQwen()
         self.klein = FakeQwen()
@@ -408,6 +426,7 @@ class Harness:
                 "sdxl": runner_factory,
                 "wan22": lambda: self.wan,
                 "ltx2": lambda: self.ltx,
+                "pan2": lambda: self.pan2,
                 "qwen21": lambda: self.qwen,
                 "flux1": lambda: self.flux,
                 "klein": lambda: self.klein,
@@ -769,6 +788,20 @@ MINIMAX = {
     "drive_file_id": "mmx",
     "size": 51,
 }
+PAN2 = {
+    "path": "models/pan2/PAN2-int8",
+    "family": "pan2",
+    "kind": "model",
+    "drive_file_id": "pan",
+    "size": 42,
+}
+PAN2_REWRITER = {
+    "path": "upsamplers/pan2/Qwen3.5-9B-int8",
+    "family": "pan2",
+    "kind": "upsampler",
+    "drive_file_id": "pnr",
+    "size": 11,
+}
 LTX25 = {
     "path": "models/ltx2/ltx25/LTX-2.5-Diffusers",
     "family": "ltx2",
@@ -822,6 +855,8 @@ def client(harness: Harness) -> Iterator[TestClient]:
                 KREA2_IDENTITY,
                 BLUEPIXEL,
                 MINIMAX,
+                PAN2,
+                PAN2_REWRITER,
                 INPAINT_MODEL,
                 SAM,
                 DEPTH,

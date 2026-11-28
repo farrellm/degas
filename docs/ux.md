@@ -356,6 +356,14 @@ Built. MiniMax H3 Image is an image family found under the Model button, with on
 - **Images row** (*Edit*): up to 15 images after the source.
 - Its LoRAs row stays empty, and a job with a LoRA is refused with *MiniMax H3 Image doesn't take LoRAs*.
 
+### Phase 22: PAN 2
+
+Built. PAN 2 is a video family found under the Model button, with one variant, *PAN 2*, doing *From text* and *From image*. The form comes from the schema, with no new widgets.
+
+- **Upsample prompt.** On by default, as for FLUX 3: Qwen3.5 writes PAN 2's structured JSON caption from the prompt and the clip's length, seeing the first frame in *From image*. The tile reads *Writing caption* meanwhile, and the caption shows on the wall label. Off sends the prompt as written; the prompt's description says to paste a PAN 2 JSON caption then, as plain text works poorly.
+- **Settings:** size (multiples of 32, 1248×704 as trained, or 960×544 either way for drafts), *Frames* (up to 481, 20 s), *Frame rate*, *Steps* (50), *CFG* (2.5), and *Shift* under More settings. There's no negative prompt: the model's own structured negative is always used.
+- **Extend** continues a clip from its last frame. Its LoRAs row stays empty.
+
 ## 5. Component inventory
 
 | Component | Status | Notes |
