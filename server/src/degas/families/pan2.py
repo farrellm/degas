@@ -1,12 +1,12 @@
 """PAN 2 descriptor: text- and image-to-video (design §4.3).
 
 IFM's PAN 2 world model: a 29B MMDiT that reads a Qwen3.5-9B encoding of a structured JSON
-"world-state caption" and draws up to 20 s of video through the Wan 2.2 VAE. The bf16 release
-is 86 GB, so Degas runs its own int8 folder (`models/pan2/PAN2-int8/`, about 42 GB), made once
-by `degas_worker.families.pan2.convert`. By default the prompt is first written into PAN 2's
-caption by Qwen3.5-9B with IFM's rewriter instructions (`upsamplers/pan2/`), seeing the first
-frame in `i2v`; the caption is kept with the result. PAN 2's guardrail (its prompt and video
-checks) is never loaded and is switched off in the pipeline.
+"world-state caption" and draws up to 20 s of video through the Wan 2.2 VAE (10 s here, which
+fits on a 40 GB card). The bf16 release is 86 GB, so Degas runs its own int8 folder
+(`models/pan2/PAN2-int8/`, 52 GB), made once by `degas_worker.families.pan2.convert`. By default
+the prompt is first written into PAN 2's caption by Qwen3.5-9B with IFM's rewriter instructions
+(`upsamplers/pan2/`), seeing the first frame in `i2v`; the caption is kept with the result. PAN
+2's guardrail (its prompt and video checks) is never loaded and is switched off in the pipeline.
 """
 
 from typing import Any
@@ -75,7 +75,7 @@ class Pan2:
                 "title": "Frames",
                 "default": 121,
                 "minimum": 17,
-                "maximum": 481,
+                "maximum": 241,  # 10 s at 24 fps peaked at 37 GB on an A100 40 GB
                 "x-step": 4,  # the VAE packs 4 frames per latent: counts are 4k + 1
                 "x-widget": "slider",
             },
@@ -152,8 +152,10 @@ class Pan2:
             try:
                 params["prompt"] = parse_caption(params["prompt"])
             except ValueError as e:
+                # Say what's wrong with something caption-like; plain text just needs the switch.
+                why = f": {e}" if "{" in params["prompt"] else ""
                 raise SpecError(
                     f"With Upsample prompt off, {self.label} needs a JSON caption "
-                    f"(turn Upsample prompt on for plain text): {e}"
+                    f"(turn Upsample prompt on for plain text){why}"
                 ) from e
         return out

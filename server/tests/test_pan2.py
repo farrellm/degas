@@ -73,7 +73,7 @@ def test_frames_and_size_snap() -> None:
     assert (spec["params"]["width"], spec["params"]["height"]) == (992, 544)
     assert spec["params"]["num_frames"] == 97  # 4k + 1
     longest = Pan2().validate({**T2V, "params": {"prompt": "x", "num_frames": 600}})
-    assert longest["params"]["num_frames"] == 481  # 20 s at 24 fps
+    assert longest["params"]["num_frames"] == 241  # 10 s at 24 fps: what fits on 40 GB
 
 
 @pytest.mark.parametrize(
