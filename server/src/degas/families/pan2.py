@@ -22,6 +22,7 @@ from degas.families.base import (
 )
 from degas.families.schema import params_schema, seed_prop, size_props, steps_prop
 from degas.families.validation import snap_size, validate_inputs, validate_model, validate_params
+from degas_worker.families.pan2_prompt import parse_caption
 from degas_worker.spec import Spec
 
 VARIANT = "int8"
@@ -38,7 +39,7 @@ SIZE = SizeConstraints(
 )
 PROMPT_HINT = (
     "Describe the scene and what happens in it. With Upsample prompt off, paste a PAN 2 JSON "
-    "caption: plain text works poorly."
+    "caption instead."
 )
 
 
@@ -111,7 +112,8 @@ class Pan2:
                 "type": "boolean",
                 "title": "Upsample prompt",
                 "description": "Qwen3.5 writes the structured caption PAN 2 was trained on first, "
-                "seeing the first frame in image-to-video. Off sends the prompt as written.",
+                "seeing the first frame in image-to-video. Off takes a PAN 2 JSON caption as "
+                "written: PAN 2 draws noise from plain text.",
                 "default": True,
             },
             "seed": seed_prop(),
@@ -145,4 +147,13 @@ class Pan2:
         }
         if params["upsample"]:
             out["upsampler"] = {"path": UPSAMPLER, "size": None}
+        else:
+            # PAN 2 only knows its structured captions: from a plain sentence it draws noise.
+            try:
+                params["prompt"] = parse_caption(params["prompt"])
+            except ValueError as e:
+                raise SpecError(
+                    f"With Upsample prompt off, {self.label} needs a JSON caption "
+                    f"(turn Upsample prompt on for plain text): {e}"
+                ) from e
         return out

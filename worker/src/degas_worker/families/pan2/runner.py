@@ -115,7 +115,7 @@ class Pan2Runner:
         schedule = FlowMatchEulerDiscreteScheduler.from_config(self.scheduler_config, shift=shift)
         modulation.prepare(pipe.transformer, modulation.job_timesteps(schedule, steps))
         kwargs: dict[str, Any] = {
-            "prompt": caption or prompt,
+            "prompt": prompt if caption is None else caption,
             "width": int(params["width"]),
             "height": int(params["height"]),
             "num_frames": num_frames,
@@ -149,11 +149,9 @@ class Pan2Runner:
             self._offload_all()
             raise
 
-    def _rewrite(
-        self, prompt: str, duration: float, image: Image.Image | None, seed: int
-    ) -> str | None:
-        """PAN 2's caption of the request, or None (with a warning) if the rewriter's answer
-        isn't one: the prompt is then sent as written."""
+    def _rewrite(self, prompt: str, duration: float, image: Image.Image | None, seed: int) -> str:
+        """PAN 2's caption of the request. Raises if the rewriter's answer isn't one: PAN 2
+        draws noise from the prompt as written."""
         if self.offloaded:
             # Make room: the pipeline's models go back to the CPU. The rewriter goes back when
             # the text encoder, next in the hook chain, runs.
@@ -193,7 +191,7 @@ class Pan2Runner:
             log.warning(
                 "No caption from %s (%s): %r…%r", self.rewriter_path, e, answer[:200], answer[-200:]
             )
-            return None
+            raise RuntimeError(f"The prompt rewriter wrote no PAN 2 caption: {e}") from e
 
     def _load(self, path: Path, rewriter_path: Path | None) -> None:
         if self.pipe is not None and self.model_path != path:

@@ -13,6 +13,19 @@ from .conftest import PAN2, PAN2_REWRITER, Harness
 from .test_video import image, results, run, upload
 
 SHA = "sha256:" + "a" * 64
+# A caption in PAN 2's schema, for runs with the rewriter off.
+CAPTION = json.dumps(
+    {
+        "video_style": "Photorealistic, one continuous shot.",
+        "lighting": "Cold dawn light.",
+        "perspective_view": "Low tracking view.",
+        "subjects_lifecycle": [],
+        "init_frame_visual_description": "A fox at the edge of a pine forest in snow.",
+        "events": [],
+        "quality": {},
+    },
+    separators=(",", ":"),
+)
 T2V: dict[str, Any] = {
     "family": "pan2",
     "variant": "int8",
@@ -38,7 +51,7 @@ def test_upsampling_needs_the_rewriter() -> None:
         (PAN2["path"], "model"),
         (UPSAMPLER, "upsampler"),
     ]
-    plain = Pan2().validate({**T2V, "params": {**T2V["params"], "upsample": False}})
+    plain = Pan2().validate({**T2V, "params": {"prompt": CAPTION, "upsample": False}})
     assert "upsampler" not in plain
     assert [a["path"] for a in spec_assets(plain)] == [PAN2["path"]]
 
@@ -72,11 +85,19 @@ def test_frames_and_size_snap() -> None:
         ({"control": [{"kind": "depth"}]}, "doesn't take control units"),
         ({"params": {"prompt": "x", "negative_prompt": "y"}}, "Unknown parameters"),
         ({"params": {"prompt": "x", "width": 1248, "height": 1248}}, "pixel count"),
+        ({"params": {"prompt": "a fox", "upsample": False}}, "needs a JSON caption"),
+        ({"params": {"prompt": '{"video_style": "x"}', "upsample": False}}, "lacks lighting"),
     ],
 )
 def test_pan2_validation(change: dict[str, Any], message: str) -> None:
     with pytest.raises(SpecError, match=message):
         Pan2().validate({**T2V, **change})
+
+
+def test_a_caption_goes_through_compacted() -> None:
+    spaced = json.dumps(json.loads(CAPTION), indent=2)
+    spec = Pan2().validate({**T2V, "params": {"prompt": spaced, "upsample": False}})
+    assert spec["params"]["prompt"] == CAPTION
 
 
 def test_a_clip_keeps_the_rewritten_caption(client: TestClient, harness: Harness) -> None:
@@ -94,7 +115,7 @@ def test_image_to_video_and_extend(client: TestClient, harness: Harness) -> None
     spec = {
         **T2V,
         "mode": "i2v",
-        "params": {**T2V["params"], "upsample": False, "width": 960, "height": 544},
+        "params": {"prompt": CAPTION, "upsample": False, "width": 960, "height": 544},
         "inputs": {"source": f"sha256:{first['sha256']}"},
     }
     done = run(client, spec)
