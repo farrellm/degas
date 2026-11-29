@@ -7,13 +7,16 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import httpx2
 import uvicorn
 
 from degas.app import create_app
+from degas.blobs import BlobStore
 from degas.civitai import cli as civitai_cli
 from degas.config import Config, load_config
 from degas.db import Database
 from degas.drive import DriveAuth, DriveIndexer, authorize_interactive
+from degas.drive.catalog import index_drive
 from degas.lora import cli as lora_cli
 
 
@@ -55,13 +58,26 @@ def authorize(config: Config, args: argparse.Namespace) -> None:
 
 
 def rescan(config: Config, _args: argparse.Namespace) -> None:
+    """Ask the running server to re-index Drive (one writer, and its pickers hear of it), or
+    index here if none is running."""
+    try:
+        resp = httpx2.post(f"http://{config.host}:{config.port}/api/assets/rescan", timeout=600)
+    except httpx2.ConnectError:
+        pass
+    else:
+        resp.raise_for_status()
+        print(f"Indexed {resp.json()['count']} assets (by the running server)")
+        return
+
     async def scan() -> int:
         config.data_dir.mkdir(parents=True, exist_ok=True)
         db = Database(config.data_dir / "degas.sqlite")
+        blobs = BlobStore(config.data_dir)
+        blobs.ensure()
         drive = DriveAuth(config.drive.client_file, config.drive_token_file)
         indexer = DriveIndexer(drive, config.drive.root)
         try:
-            return db.replace_assets(await indexer.scan())
+            return await index_drive(db, blobs, indexer)
         finally:
             await indexer.aclose()
             await drive.aclose()

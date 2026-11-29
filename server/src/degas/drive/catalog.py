@@ -10,6 +10,16 @@ from degas.library import release
 from degas.rclone import Remote
 
 
+async def index_drive(db: Database, blobs: BlobStore, indexer: DriveIndexer) -> int:
+    """Re-index Drive into `db`, with sidecars and previews (reusing unchanged ones), and
+    return the number of assets. `replace_assets` drops every row and preview ref first, so
+    a scan stored without `enrich` would lose them all."""
+    assets = await indexer.scan()
+    previous = {a["path"]: a for a in db.list_assets()}
+    await indexer.enrich(assets, previous, blobs.put)
+    return db.replace_assets(assets)
+
+
 class AssetCatalog:
     """Changes to the index run one at a time, and each is published as an `assets` event."""
 
@@ -32,10 +42,7 @@ class AssetCatalog:
 
     async def rescan(self) -> int:
         async with self._lock:
-            assets = await self.indexer.scan()
-            previous = {a["path"]: a for a in self.db.list_assets()}
-            await self.indexer.enrich(assets, previous, self.blobs.put)
-            count = self.db.replace_assets(assets)
+            count = await index_drive(self.db, self.blobs, self.indexer)
         self.bus.publish({"type": "assets", "count": count})
         return count
 

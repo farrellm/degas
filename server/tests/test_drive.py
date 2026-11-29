@@ -5,6 +5,8 @@ from typing import Any
 import httpx2
 import pytest
 
+from degas.blobs import BlobStore
+from degas.db import Database
 from degas.drive import (
     FOLDER,
     DriveAuth,
@@ -13,6 +15,7 @@ from degas.drive import (
     parse_sidecar,
     save_refresh_token,
 )
+from degas.drive.catalog import index_drive
 
 # folder id → children
 TREE: dict[str, list[dict[str, Any]]] = {
@@ -294,6 +297,22 @@ async def test_sidecars_and_previews(auth: DriveAuth) -> None:
     again = await indexer.scan()
     await indexer.enrich(again, stale, store)
     assert sorted(downloads) == ["cn2y", "f2", "l1y"]
+
+
+async def test_index_drive_stores_sidecars_and_previews(auth: DriveAuth, tmp_path: Path) -> None:
+    # `degas rescan` once stored a bare scan, which wiped every sidecar and preview.
+    indexer = DriveIndexer(
+        auth, "degas", http=httpx2.AsyncClient(transport=httpx2.MockTransport(drive_api))
+    )
+    db = Database(tmp_path / "degas.sqlite")
+    blobs = BlobStore(tmp_path)
+    blobs.ensure()
+    assert await index_drive(db, blobs, indexer) == 15
+    film = {a["path"]: a for a in db.list_assets(kind="lora")}["loras/sdxl/film.safetensors"]
+    assert film["sidecar"] is not None
+    assert film["sidecar"]["label"] == "Film Grain v3"
+    assert film["preview_thumb"] is not None
+    db.close()
 
 
 @pytest.mark.parametrize(
