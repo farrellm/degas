@@ -6,6 +6,7 @@ from degas_worker.families.lora import (
     adapter_name,
     diffs_as_loras,
     expert_loras,
+    fibo2_lora_state,
     fold_alphas,
     kohya_modules,
     peft_lora_names,
@@ -92,8 +93,11 @@ class _Tensor:
             return ()
         return (len(self.rows), len(self.rows[0]))
 
-    def __getitem__(self, rows: slice) -> "_Tensor":
-        return _Tensor(self.rows[rows])
+    def __getitem__(self, index: slice | tuple[slice, slice]) -> "_Tensor":
+        if isinstance(index, tuple):
+            rows, cols = index
+            return _Tensor([row[cols] for row in self.rows[rows]])
+        return _Tensor(self.rows[index])
 
     def __mul__(self, scale: float) -> "_Tensor":
         return _Tensor([[x * scale for x in row] for row in self.rows])
@@ -182,6 +186,71 @@ def test_qwen21_lora_fused_gate_is_split_between_its_two_layers() -> None:
         f"{mlp}.gate_layer.lora_B.weight": [[1.0], [2.0]],
         f"{mlp}.proj.lora_B.weight": [[3.0], [4.0]],
         f"{mlp}.out.lora_A.weight": [[7.0]],
+    }
+
+
+def test_fibo2_comfy_fused_attention_is_split_by_rows() -> None:
+    attn = "diffusion_model.layers.0.attention"
+    cross = "diffusion_model.layers.6.cross_attention"
+    down = [[1.0, 2.0]]
+    state = {
+        f"{attn}.qkv.lora_A.weight": _Tensor(down),
+        f"{attn}.qkv.lora_B.weight": _Tensor([[1.0], [2.0], [3.0]]),
+        f"{attn}.qkv.alpha": _Tensor(1.0),
+        f"{attn}.out.lora_A.weight": _Tensor(down),
+        f"{cross}.to_kv.lora_A.weight": _Tensor(down),
+        f"{cross}.to_kv.lora_B.weight": _Tensor([[4.0], [5.0], [6.0], [7.0]]),
+        f"{cross}.to_out.lora_B.weight": _Tensor([[8.0]]),
+        f"{cross}.to_q.lora_B.weight": _Tensor([[9.0]]),
+    }
+    assert _rows(fibo2_lora_state(state)) == {
+        "layers.0.attention.to_q.lora_A.weight": down,
+        "layers.0.attention.to_k.lora_A.weight": down,
+        "layers.0.attention.to_v.lora_A.weight": down,
+        "layers.0.attention.to_q.lora_B.weight": [[1.0]],
+        "layers.0.attention.to_k.lora_B.weight": [[2.0]],
+        "layers.0.attention.to_v.lora_B.weight": [[3.0]],
+        "layers.0.attention.to_out.0.lora_A.weight": down,
+        "layers.6.cross_attention.to_k.lora_A.weight": down,
+        "layers.6.cross_attention.to_v.lora_A.weight": down,
+        "layers.6.cross_attention.to_k.lora_B.weight": [[4.0], [5.0]],
+        "layers.6.cross_attention.to_v.lora_B.weight": [[6.0], [7.0]],
+        "layers.6.cross_attention.to_out.0.lora_B.weight": [[8.0]],
+        "layers.6.cross_attention.to_q.lora_B.weight": [[9.0]],
+    }
+
+
+def test_fibo2_comfy_padded_ffn_loses_its_padding() -> None:
+    # Hidden width 2, padded to 3: w13's up rows are w1 (0, 1), padding, w3 (3, 4), padding.
+    ffn = "diffusion_model.perceiver.layers.0.ffn"
+    state = {
+        f"{ffn}.w13.lora_A.weight": _Tensor([[1.0, 2.0]]),
+        f"{ffn}.w13.lora_B.weight": _Tensor([[0.0], [1.0], [9.0], [3.0], [4.0], [9.0]]),
+        f"{ffn}.w2.lora_A.weight": _Tensor([[1.0, 2.0, 9.0]]),
+        f"{ffn}.w2.lora_B.weight": _Tensor([[5.0], [6.0]]),
+    }
+    out = "perceiver.layers.0.ffn"
+    assert _rows(fibo2_lora_state(state, hidden=2)) == {
+        f"{out}.w1.lora_A.weight": [[1.0, 2.0]],
+        f"{out}.w3.lora_A.weight": [[1.0, 2.0]],
+        f"{out}.w1.lora_B.weight": [[0.0], [1.0]],
+        f"{out}.w3.lora_B.weight": [[3.0], [4.0]],
+        f"{out}.w2.lora_A.weight": [[1.0, 2.0]],
+        f"{out}.w2.lora_B.weight": [[5.0], [6.0]],
+    }
+
+
+def test_fibo2_diffusers_keys_pass_through() -> None:
+    names = [
+        "layers.0.attention.to_q",
+        "layers.0.attention.to_out.0",
+        "layers.0.feed_forward.w1",
+        "layers.0.feed_forward.w2",
+        "x_embedder",
+    ]
+    state = {f"transformer.{n}.lora_A.weight": _Tensor([[1.0, 2.0]]) for n in names}
+    assert _rows(fibo2_lora_state(state, hidden=2)) == {
+        f"{n}.lora_A.weight": [[1.0, 2.0]] for n in names
     }
 
 

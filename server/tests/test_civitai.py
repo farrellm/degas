@@ -278,6 +278,13 @@ def test_plan_krea2_loras() -> None:
     assert plan({**v, "baseModel": "Flux.1 Krea"}).files[0].path.split("/")[1] == "flux1"
 
 
+def test_plan_fibo2_loras() -> None:
+    v = version(baseModel="Fibo 2.0", files=[wan_file("fibo_2.0_turbo_lora.safetensors", 1)])
+    p = plan(v)
+    assert [f.path.split("/")[1] for f in p.files] == ["fibo2"]
+    assert p.variants is None
+
+
 def test_slug() -> None:
     assert slug("Tést Style XL") == "test_style_xl"
     assert slug("Slap (and Self Slap) - Wan 2.2") == "slap_and_self_slap_wan_2.2"

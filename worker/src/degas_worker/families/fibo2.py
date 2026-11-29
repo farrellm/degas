@@ -12,8 +12,12 @@ image. The `ausboss` style writes it with a plain Qwen3-VL 8B and AusBoss's prom
 
 A job may name another text encoder (Qwen3-VL 4B Heretic), which takes the place of the
 pipeline's own without reloading the rest.
+
+The pipeline has no LoRA loader, so LoRAs go into the transformer through its PEFT mixin,
+converted from ComfyUI's layout where they're in it (`fibo2_lora_state`).
 """
 
+import contextlib
 import logging
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,6 +28,7 @@ from accelerate import cpu_offload_with_hook
 from accelerate.hooks import remove_hook_from_module
 from diffusers import BriaFibo2Pipeline
 from PIL import Image
+from safetensors.torch import load_file
 from transformers import AutoProcessor, Qwen3VLForConditionalGeneration
 
 from degas_worker.families import fibo2_prompt_ausboss as ausboss
@@ -38,8 +43,16 @@ from degas_worker.families.fibo2_prompt import (
 )
 from degas_worker.families.flux3 import _shrink
 from degas_worker.families.klein import _open
+from degas_worker.families.lora import fibo2_lora_state, plan_loras
 from degas_worker.families.offload import OFFLOAD_ABOVE, module_bytes
-from degas_worker.families.runtime import free_gpu_memory, png_output, seeded, step_callback
+from degas_worker.families.runtime import (
+    LoraFile,
+    fetch_loras,
+    free_gpu_memory,
+    png_output,
+    seeded,
+    step_callback,
+)
 from degas_worker.spec import Spec
 
 log = logging.getLogger(__name__)
@@ -72,6 +85,7 @@ class Fibo2Runner:
         # Whether the models don't all fit on the GPU, and so are chained through offload hooks.
         self.offloaded = False
         self.hooks: list[Any] = []
+        self.adapters: dict[str, str] = {}  # LoRA asset path → loaded adapter name
 
     def run(self, spec: Spec, seeds: list[int], ctx: RunContext) -> Iterator[Output]:
         mode = spec.get("mode")
@@ -83,6 +97,7 @@ class Fibo2Runner:
         vlm_path = ctx.fetch_asset(upsampler["path"], upsampler.get("size")) if upsampler else None
         encoder = spec.get("text_encoder")
         te_path = ctx.fetch_asset(encoder["path"], encoder.get("size")) if encoder else None
+        loras = fetch_loras(spec, ctx)
         inputs = spec.get("inputs") or {}
         images: list[Image.Image] = []
         source: Image.Image | None = None
@@ -96,6 +111,7 @@ class Fibo2Runner:
         ctx.check_cancelled()
         ctx.progress(0, "load", 0, 1)
         self._load(path, vlm_path, te_path)
+        self._sync_loras(loras)
         ctx.progress(0, "load", 1, 1)
 
         params = spec["params"]
@@ -263,6 +279,33 @@ class Fibo2Runner:
         if changed:
             self._place()
 
+    def _sync_loras(self, loras: list[LoraFile]) -> None:
+        """Make the transformer's adapters match `loras`: load only new ones, delete ones no
+        longer requested, and set the weights (which needs no reload)."""
+        transformer = self.pipe.transformer
+        plan = plan_loras(self.adapters, [(path, weight) for path, _, weight in loras])
+        if plan.remove:
+            transformer.delete_adapters(plan.remove)
+            self.adapters = {p: n for p, n in self.adapters.items() if n not in plan.remove}
+        if plan.add:
+            # Load with the offload hooks off, so the adapters land beside the weights.
+            self._unhook()
+            local = {path: file for path, file, _ in loras}
+            try:
+                for path, name in plan.add:
+                    try:
+                        state = fibo2_lora_state(load_file(local[path]))
+                        transformer.load_lora_adapter(state, adapter_name=name, prefix=None)
+                    except Exception as e:
+                        with contextlib.suppress(Exception):
+                            transformer.delete_adapters([name])
+                        raise ValueError(f"Could not load LoRA {path}: {e}") from e
+                    self.adapters[path] = name
+            finally:
+                self._hook()
+        if plan.names:
+            transformer.set_adapters(plan.names, plan.weights)
+
     def _is_writer(self) -> bool:
         """Whether the loaded VLM is a plain Qwen3-VL that writes AusBoss's style, rather than
         one of Bria's."""
@@ -309,6 +352,7 @@ class Fibo2Runner:
             return
         self._unhook()
         self.pipe = None
+        self.adapters = {}  # they go with the transformer
         self.model_path = None
         self.te_path = None
         self.fonts = []

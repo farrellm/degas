@@ -40,6 +40,7 @@ BASE_MODELS: dict[str, tuple[str, list[str] | None]] = {
     "Krea 2": ("krea2", None),
     # Kroma has Turbo's delta merged in.
     "Krea 2 Turbo": ("krea2", ["turbo", "kroma"]),
+    "Fibo 2.0": ("fibo2", None),
     "Qwen 2": ("qwen21", None),
     "Qwen 2.1": ("qwen21", None),
     "Wan Video 2.2 TI2V-5B": ("wan22", ["ti2v-5b"]),
@@ -346,6 +347,7 @@ NAMED_BASES: list[tuple[re.Pattern[str], str, str, list[str] | None]] = [
         (r"kroma", "Kroma", "krea2", ["kroma"]),
         (r"krea.?2.?turbo", "Krea 2 Turbo", "krea2", ["turbo", "kroma"]),
         (r"krea.?2(?![0-9])", "Krea 2", "krea2", None),
+        (r"fibo.?2", "Fibo 2.0", "fibo2", None),
         (r"flux.?1|flux(?![._ -]?2)", "FLUX.1", "flux1", None),
         (r"qwen.?image.?2", "Qwen-Image 2", "qwen21", None),
         (r"sdxl|stable.diffusion.xl|pony|illustrious|noobai", "SDXL", "sdxl", None),

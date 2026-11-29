@@ -16,7 +16,7 @@ from degas.families.fibo2 import (
     Fibo2,
 )
 
-from .conftest import FIBO2, FIBO2_VLM, LORA, QWEN, Harness, services
+from .conftest import FIBO2, FIBO2_VLM, QWEN, Harness, services
 from .test_video import image, results, run, upload
 
 SHA = "sha256:" + "a" * 64
@@ -127,6 +127,14 @@ def test_the_ausboss_style_writes_with_qwen_image_or_its_heretic() -> None:
         Fibo2().validate({**I2I, "params": {"upsample_style": "ausboss"}})
 
 
+def test_fibo2_takes_loras() -> None:
+    loras = [{"path": "loras/fibo2/derestrict.safetensors", "weight": 0.7}]
+    spec = Fibo2().validate({**EDIT, "loras": loras})
+    assert spec["loras"] == [
+        {"path": "loras/fibo2/derestrict.safetensors", "weight": 0.7, "size": None}
+    ]
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -135,7 +143,7 @@ def test_the_ausboss_style_writes_with_qwen_image_or_its_heretic() -> None:
         ({"inputs": {"source": SHA, "refs": [SHA] * 5}}, "At most 4 images"),
         ({"params": {"prompt": "x", "negative_prompt": "blur"}}, "Unknown parameters"),
         ({"control": [{"kind": "depth"}]}, "doesn't take control units"),
-        ({"loras": [{"path": LORA["path"]}]}, "doesn't take LoRAs"),
+        ({"loras": [{"path": f"loras/fibo2/{i}.safetensors"} for i in range(9)]}, "At most 8"),
     ],
 )
 def test_fibo2_validation(change: dict[str, Any], message: str) -> None:

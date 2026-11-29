@@ -9,8 +9,8 @@ an edit of one image (`upsamplers/fibo2/`, transformers folders). FIBO-edit-vlm 
 image, so an edit with references sends the instruction as written, a form Fibo 2.0 was also
 trained on. `i2i` is Bria's Inspire: a VLM sees the source and writes a caption from it,
 FIBO-vlm as it is or FIBO-edit-vlm changed as the optional prompt asks, and the pipeline
-draws that caption without the image. The JSON is kept with each result. The pipeline has no
-LoRA loader.
+draws that caption without the image. The JSON is kept with each result. LoRAs (single
+files, `loras/fibo2/`) go into the transformer; the runner converts ComfyUI's layout.
 
 The `ausboss` upsample style writes the caption as AusBoss's ComfyUI workflow does instead: a
 plain Qwen3-VL 8B (Qwen-Image 2.1's text encoder) asked for Bria's JSON keys. *Uncensored*
@@ -44,8 +44,11 @@ from degas.families.validation import (
     validate_model,
     validate_params,
     validate_refs,
+    validate_single_loras,
 )
 from degas_worker.spec import Spec
+
+MAX_LORAS = 8
 
 # The pipeline reads up to 5 images: the source and 4 references.
 MAX_REFS = 4
@@ -172,8 +175,6 @@ class Fibo2:
         snap_size(params, SIZE, self.label)
         if spec.get("control"):
             raise SpecError(f"{self.label} doesn't take control units")
-        if spec.get("loras"):
-            raise SpecError(f"{self.label} doesn't take LoRAs")
         raw = spec.get("inputs")
         inputs = validate_inputs(raw, mode)
         if mode == "edit":
@@ -185,7 +186,7 @@ class Fibo2:
             "variant": variant,
             "mode": mode,
             "model": model,
-            "loras": [],
+            "loras": validate_single_loras(spec.get("loras"), MAX_LORAS),
             "params": params,
             "inputs": inputs,
             "control": [],
