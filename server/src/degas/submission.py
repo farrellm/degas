@@ -27,6 +27,9 @@ MISSING = {
     "text_encoder": "The uncensored text encoder isn't in Drive. Put it in degas/{path}/, then "
     "rescan, or turn off Uncensored.",
     "edit_lora": "Edits need the edit LoRA in Drive. Put it at degas/{path}, then rescan.",
+    # The model whose text encoder, VAE and configs a single-file transformer runs with.
+    "base": "This model runs with the text encoder and VAE of degas/{path}/, which isn't in "
+    "Drive. Put the official model folder there, then rescan.",
     # Another family's model, whose text encoder writes the prompt.
     "writer": "This upsample style writes the prompt with the text encoder of degas/{path}/, "
     "which isn't in Drive. Put it there, then rescan, or pick another style.",
@@ -51,7 +54,8 @@ def resolve_assets(db: Database, family: str, spec: Spec) -> None:
         if asset is None or asset["kind"] != need["kind"] or asset["family"] != owner:
             key = "face_detector" if need["kind"] == "preprocessor" else need["kind"]
             if need["kind"] == "model" and need["path"] != spec["model"]["path"]:
-                key = "writer"
+                config = spec.get("config")
+                key = "base" if config and need["path"] == config["path"] else "writer"
             edit_lora = spec.get("edit_lora")
             if edit_lora and need["path"] == edit_lora["path"]:
                 key = "edit_lora"

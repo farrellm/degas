@@ -5,11 +5,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from degas.families.base import SpecError
-from degas.families.qwen21 import HERETIC_UPSAMPLER, Qwen21
+from degas.families.base import SpecError, spec_assets
+from degas.families.qwen21 import BASE, HERETIC_UPSAMPLER, Qwen21
 from degas.library import input_blobs
 
-from .conftest import QWEN, Harness, services
+from .conftest import QWEN, QWEN_OMNI, Harness, services
 from .test_inpaint import mask_png, put_mask
 from .test_video import image, results, run, upload
 
@@ -77,6 +77,33 @@ def test_an_uncensored_upsample_job_names_the_heretic(client: TestClient, harnes
     resp = client.post("/api/jobs", json={"spec": {**SPEC, "params": params}})
     assert resp.status_code == 400
     assert f"degas/{HERETIC_UPSAMPLER}/" in resp.json()["detail"]
+
+
+OMNI = {**SPEC, "model": {"path": QWEN_OMNI["path"]}}
+
+
+def test_a_single_file_transformer_runs_with_the_official_folder() -> None:
+    spec = Qwen21().validate(OMNI)
+    assert spec["config"] == {"path": BASE, "size": None}
+    assert [(a["path"], a["kind"]) for a in spec_assets(spec)] == [
+        (QWEN_OMNI["path"], "model"),
+        (BASE, "model"),
+    ]
+    assert "config" not in Qwen21().validate(SPEC)
+    params = {"prompt": "x", "cfg": 5, "steps": 35}
+    assert Qwen21().validate({**OMNI, "params": params})["params"]["cfg"] == 5
+
+
+def test_a_single_file_job_fetches_the_official_folder(
+    client: TestClient, harness: Harness
+) -> None:
+    done = run(client, OMNI)
+    assert harness.qwen.calls[-1]["config"] == BASE
+    assert (done["spec"]["model"]["size"], done["spec"]["config"]["size"]) == (14, 10)
+    services(client).db.replace_assets([QWEN_OMNI])
+    resp = client.post("/api/jobs", json={"spec": OMNI})
+    assert resp.status_code == 400
+    assert f"text encoder and VAE of degas/{BASE}/" in resp.json()["detail"]
 
 
 def test_sizes_snap_to_32() -> None:

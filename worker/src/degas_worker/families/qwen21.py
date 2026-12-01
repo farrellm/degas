@@ -2,7 +2,9 @@
 
 One `QwenImage21Pipeline` does all three: an edit passes the source and its references as the
 pipeline's condition images, and an inpaint is an edit whose result is pasted back onto the
-source through the blurred mask. The model is the official diffusers folder, in bf16.
+source through the blurred mask. The model is the official diffusers folder, in bf16, or a
+single-file transformer (a fine-tune) loaded with `from_single_file` into a pipeline whose text
+encoder, VAE and configs come from the official folder, the spec's `config`.
 
 *Upsample prompt* first has the text encoder, Qwen3-VL 8B, rewrite the prompt (seeing an edit's
 images) as Kokon does (`qwen21_prompt.py`). It's sampled once per job, with the first seed, and
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from diffusers import QwenImage21Pipeline
+from diffusers import QwenImage21Pipeline, QwenImage21Transformer2DModel
 from PIL import Image
 from safetensors.torch import load_file
 from transformers import LogitsProcessor, Qwen3VLForConditionalGeneration
@@ -72,8 +74,7 @@ class Qwen21Runner:
         mode = spec.get("mode", "t2i")
         if mode not in ("t2i", "edit", "inpaint"):
             raise ValueError(f"Qwen-Image 2.1 can't do {mode!r}")
-        model = spec["model"]
-        path = ctx.fetch_asset(model["path"], model.get("size"))
+        path, base = self._fetch_model(spec, ctx)
         loras = fetch_loras(spec, ctx)
         inputs = spec.get("inputs") or {}
         images: list[Image.Image] = []
@@ -86,7 +87,7 @@ class Qwen21Runner:
                 keep = masks.blur(im.convert("L"), int(params.get("mask_blur") or 0))
         ctx.check_cancelled()
         ctx.progress(0, "load", 0, 1)
-        self._load(path)
+        self._load(path, base)
         sync_loras(self.pipe, self.adapters, loras, self._load_lora)
         ctx.progress(0, "load", 1, 1)
 
@@ -203,13 +204,29 @@ class Qwen21Runner:
             log.warning("No upsampled prompt: %r", answer[:200])
         return caption
 
-    def _load(self, path: Path) -> None:
+    def _load(self, path: Path, base: Path | None) -> None:
         if self.pipe is not None and self.model_path == path:
             return
         self.unload()
-        pipe = QwenImage21Pipeline.from_pretrained(
-            str(path), torch_dtype=torch.bfloat16, local_files_only=True
-        )
+        if base is None:
+            pipe = QwenImage21Pipeline.from_pretrained(
+                str(path), torch_dtype=torch.bfloat16, local_files_only=True
+            )
+        else:
+            # Diffusers' keys load as they are; ComfyUI's are converted.
+            transformer = QwenImage21Transformer2DModel.from_single_file(
+                str(path),
+                config=str(base),
+                subfolder="transformer",
+                torch_dtype=torch.bfloat16,
+                local_files_only=True,
+            )
+            pipe = QwenImage21Pipeline.from_pretrained(
+                str(base),
+                transformer=transformer,
+                torch_dtype=torch.bfloat16,
+                local_files_only=True,
+            )
         # All of it is about 32 GB, so an H100 keeps it resident and an L4 or A100 offloads.
         self.offloaded = place(pipe)
         # Untiled, a 2K decode needs several GB on top of the edit's KV cache, which the pipeline
@@ -225,6 +242,13 @@ class Qwen21Runner:
         self.model_path = path
         self.adapters = {}
         self._scheduler_config = pipe.scheduler.config
+
+    @staticmethod
+    def _fetch_model(spec: Spec, ctx: RunContext) -> tuple[Path, Path | None]:
+        """The model, and the official folder a single-file transformer runs with (or None)."""
+        model, config = spec["model"], spec.get("config")
+        path = ctx.fetch_asset(model["path"], model.get("size"))
+        return path, ctx.fetch_asset(config["path"], config.get("size")) if config else None
 
     @staticmethod
     def _fetch_writer(spec: Spec, ctx: RunContext) -> Path | None:

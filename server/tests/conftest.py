@@ -627,6 +627,13 @@ QWEN = {
     "drive_file_id": "q21",
     "size": 10,
 }
+QWEN_OMNI = {
+    "path": "models/qwen21/Qwen-Image-2.1-Uncensored-Omni.safetensors",
+    "family": "qwen21",
+    "kind": "model",
+    "drive_file_id": "q21o",
+    "size": 14,
+}
 QWEN_LORA = {
     "path": "loras/qwen21/realism.safetensors",
     "family": "qwen21",
@@ -832,6 +839,7 @@ def client(harness: Harness) -> Iterator[TestClient]:
                 WAN_I2V,
                 LTX25,
                 QWEN,
+                QWEN_OMNI,
                 QWEN_LORA,
                 FLUX1,
                 FLUX1_BASE,

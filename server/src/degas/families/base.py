@@ -143,7 +143,10 @@ def spec_assets(spec: Spec) -> list[NeededAsset]:
         assets.append({"path": asset["path"], "size": asset.get("size"), "kind": kind})
 
     need(spec["model"], "model")
-    need(spec.get("config"), "config")
+    # A pipeline's configs, or a whole model whose pipeline a single-file transformer joins
+    # (Qwen-Image 2.1's official folder).
+    config = spec.get("config")
+    need(config, "model" if config and config["path"].startswith("models/") else "config")
     need(spec.get("vae"), "vae")
     for lora in spec.get("loras") or []:
         for part in lora_files(lora):

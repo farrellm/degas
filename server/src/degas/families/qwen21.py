@@ -1,4 +1,9 @@
-"""Qwen-Image 2.1 descriptor: text-to-image and editing from up to 10 images (design §4.3)."""
+"""Qwen-Image 2.1 descriptor: text-to-image and editing from up to 10 images (design §4.3).
+
+A model is the official diffusers folder, or a single-file transformer (a fine-tune such as
+ChatR Labs' Uncensored Omni) beside it in `models/qwen21/`, whose text encoder, VAE and configs
+come from the official folder, named as the job's `config`.
+"""
 
 from typing import Any
 
@@ -31,6 +36,10 @@ from degas.families.validation import (
 )
 from degas_worker.spec import Spec
 
+MODELS = "models/qwen21"
+# The official folder: the rest of a single-file transformer's pipeline.
+BASE = f"{MODELS}/Qwen-Image-2.1"
+SINGLE_FILE = ".safetensors"
 MAX_LORAS = 8
 # The model takes up to 10 condition images: the source and 9 references.
 MAX_REFS = 9
@@ -101,7 +110,8 @@ class Qwen21:
                 "description": "Above 1 uses the negative prompt and takes twice as long.",
                 "default": 1.0,
                 "minimum": 1,
-                "maximum": 4,
+                # Fine-tunes such as Uncensored Omni ask for 5.
+                "maximum": 6,
                 "multipleOf": 0.5,
                 "x-widget": "slider",
             },
@@ -181,6 +191,8 @@ class Qwen21:
             "inputs": inputs,
             "control": [],
         }
+        if model["path"].lower().endswith(SINGLE_FILE):
+            out["config"] = {"path": BASE, "size": None}
         if params.get("upsample") and params.get("uncensored"):
             out["upsampler"] = {"path": HERETIC_UPSAMPLER, "size": None}
         return out
