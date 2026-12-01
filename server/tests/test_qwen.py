@@ -92,6 +92,8 @@ def test_a_single_file_transformer_runs_with_the_official_folder() -> None:
     assert "config" not in Qwen21().validate(SPEC)
     params = {"prompt": "x", "cfg": 5, "steps": 35}
     assert Qwen21().validate({**OMNI, "params": params})["params"]["cfg"] == 5
+    params = {"prompt": "x", "steps": 4, "schedule": "turbo"}
+    assert Qwen21().validate({**OMNI, "params": params})["params"]["schedule"] == "turbo"
 
 
 def test_a_single_file_job_fetches_the_official_folder(

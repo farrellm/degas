@@ -44,7 +44,12 @@ from degas_worker.spec import Spec
 log = logging.getLogger(__name__)
 
 # Keep in sync with the server descriptor (degas/families/qwen21.py).
-SCHEDULES: dict[str, dict[str, Any]] = {"default": {}, "beta": {"use_beta_sigmas": True}}
+SCHEDULES: dict[str, dict[str, Any]] = {
+    "default": {},
+    "beta": {"use_beta_sigmas": True},
+    # Few-step LoRAs (Omni Turbo) want the schedule to run to 0, not stop at 0.02.
+    "turbo": {"shift_terminal": None},
+}
 
 # The transformer's sequence is the prompt, each condition image's latents (16 px each) and its
 # vision tokens in the prompt (32 px each), then the output's latents. PROMPT_TOKENS covers the

@@ -45,7 +45,9 @@ MAX_LORAS = 8
 MAX_REFS = 9
 
 # Keep in sync with the worker runner (degas_worker/families/qwen21.py).
-SCHEDULES = {"default": "Default", "beta": "Beta"}
+# Turbo is Default without the terminal shift (the last sigma stays near 0, not 0.02), which
+# few-step LoRAs such as ChatR Labs' Omni Turbo are trained for.
+SCHEDULES = {"default": "Default", "beta": "Beta", "turbo": "Turbo"}
 # The system prompts the text encoder rewrites the prompt with (degas_worker/.../qwen21_prompt.py).
 UPSAMPLE_STYLES = {"kokon": "Kokon", "degas": "Degas"}
 # Qwen3-VL 8B Heretic (DreamFast/Qwen3-VL-8B-Heretic-1.3.0, a transformers folder): the text
@@ -140,7 +142,13 @@ class Qwen21:
             },
             "seed": seed_prop(),
             "sampler": flow_sampler_prop(),
-            "schedule": choice_prop("Schedule", SCHEDULES, "default", advanced=True),
+            "schedule": choice_prop(
+                "Schedule",
+                SCHEDULES,
+                "default",
+                description="Turbo is for few-step LoRAs (Omni Turbo: 4 steps, CFG 1).",
+                advanced=True,
+            ),
             "degrid": {
                 "type": "boolean",
                 "title": "Remove VAE grid",
